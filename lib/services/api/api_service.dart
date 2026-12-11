@@ -68,7 +68,10 @@ class ApiService {
       final message = decoded is Map<String, dynamic>
           ? decoded['message']?.toString()
           : null;
-      throw ApiException(message ?? _responseError(response, 'Login failed'));
+      throw ApiException(
+        message ?? _responseError(response, 'Login failed'),
+        statusCode: response.statusCode,
+      );
     }
     if (decoded is! Map<String, dynamic> ||
         decoded['token'] == null ||
@@ -752,6 +755,134 @@ class ApiService {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(
         _responseError(response, 'Could not update the employee profile'),
+      );
+    }
+  }
+
+  Future<void> changePassword({
+    required UserModel user,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final normalizedEmail = user.email.trim();
+    if (normalizedEmail.isEmpty ||
+        currentPassword.isEmpty ||
+        newPassword.isEmpty) {
+      throw const ApiException('Email and all password fields are required.');
+    }
+
+    final uri = Uri.parse(
+      '${AppConstants.apiBaseUrl}/api/change-password',
+    ).replace(queryParameters: {'deviceId': AppConstants.deviceId});
+    late final http.Response response;
+    try {
+      response = await _client
+          .post(
+            uri,
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+              'Authorization': _authorizationHeader(user),
+              'deviceId': AppConstants.deviceId,
+            },
+            body: jsonEncode({
+              'email': normalizedEmail,
+              'currentPassword': currentPassword,
+              'newPassword': newPassword,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+    } on Exception catch (error) {
+      throw ApiException('Could not change the password: $error');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final decoded = _decodeResponse(response);
+      final responseMessage = decoded is Map<String, dynamic>
+          ? decoded['message']?.toString()
+          : null;
+      throw ApiException(
+        responseMessage ??
+            _responseError(response, 'Could not change password'),
+        statusCode: response.statusCode,
+      );
+    }
+
+    final body = response.body.trim();
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(body);
+    } on FormatException {
+      if (body.toLowerCase().contains('password changed successfully')) {
+        return;
+      }
+      throw ApiException(
+        'The password service returned an unexpected response: $body',
+      );
+    }
+
+    if (decoded is Map<String, dynamic>) {
+      final responseMessage = decoded['message']?.toString();
+      if (decoded['success']?.toString().toLowerCase() == 'false') {
+        throw ApiException(responseMessage ?? 'Could not change password.');
+      }
+      if (decoded['success']?.toString().toLowerCase() == 'true' ||
+          responseMessage?.toLowerCase().contains(
+                'password changed successfully',
+              ) ==
+              true) {
+        return;
+      }
+      throw ApiException(
+        responseMessage ??
+            'The password service did not confirm the password change.',
+      );
+    }
+
+    if (decoded is String &&
+        decoded.toLowerCase().contains('password changed successfully')) {
+      return;
+    }
+    throw const ApiException(
+      'The password service did not confirm the password change.',
+    );
+  }
+
+  Future<void> updateEmployeeStatus({
+    required UserModel user,
+    required bool isActive,
+  }) async {
+    if (user.id <= 0) {
+      throw const ApiException(
+        'The account does not include a valid employee ID.',
+      );
+    }
+
+    final uri = Uri.parse(
+      '${AppConstants.apiBaseUrl}/employee/updateStatus/${user.id}',
+    ).replace(queryParameters: {'deviceId': AppConstants.deviceId});
+    late final http.Response response;
+    try {
+      response = await _client
+          .put(
+            uri,
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+              'Authorization': _authorizationHeader(user),
+              'deviceId': AppConstants.deviceId,
+            },
+            body: jsonEncode(isActive),
+          )
+          .timeout(const Duration(seconds: 20));
+    } on Exception catch (error) {
+      throw ApiException('Could not update the account status: $error');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        _responseError(response, 'Could not update the account status'),
+        statusCode: response.statusCode,
       );
     }
   }

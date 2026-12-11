@@ -12,6 +12,7 @@ class UserModel {
     this.currentRoleId,
     this.branchName,
     this.departmentName,
+    this.isActive,
     this.availableRoles = const [],
   });
 
@@ -25,6 +26,7 @@ class UserModel {
   final int? currentRoleId;
   final String? branchName;
   final String? departmentName;
+  final bool? isActive;
   final List<UserRole> availableRoles;
 
   String get roleLabel => switch (role) {
@@ -61,6 +63,7 @@ class UserModel {
       currentRoleId: currentRoleId ?? this.currentRoleId,
       branchName: branchName,
       departmentName: departmentName,
+      isActive: isActive,
       availableRoles: List.unmodifiable(roles),
     );
   }
@@ -70,6 +73,7 @@ class UserModel {
     int? currentRoleId,
     String? branchName,
     String? departmentName,
+    bool? isActive,
   }) => UserModel(
     email: email,
     name: name,
@@ -81,6 +85,7 @@ class UserModel {
     currentRoleId: currentRoleId ?? this.currentRoleId,
     branchName: branchName ?? this.branchName,
     departmentName: departmentName ?? this.departmentName,
+    isActive: isActive ?? this.isActive,
     availableRoles: availableRoles,
   );
 
@@ -128,7 +133,39 @@ class UserModel {
       ),
       branchName: json['branchName']?.toString(),
       departmentName: json['departmentName']?.toString(),
+      isActive: _accountActiveStatus(json),
     );
+  }
+
+  static bool? _accountActiveStatus(Map<String, dynamic> json) {
+    for (final key in const [
+      'isActive',
+      'active',
+      'accountActive',
+      'activeStatus',
+      'employeeStatus',
+      'status',
+    ]) {
+      final value = json[key];
+      if (value is bool) return value;
+      if (value is num && (value == 0 || value == 1)) return value == 1;
+      if (value is! String) continue;
+
+      switch (value.trim().toLowerCase()) {
+        case 'true':
+        case '1':
+        case 'active':
+        case 'enabled':
+          return true;
+        case 'false':
+        case '0':
+        case 'inactive':
+        case 'deactivated':
+        case 'disabled':
+          return false;
+      }
+    }
+    return null;
   }
 
   static int _asInt(dynamic value) =>

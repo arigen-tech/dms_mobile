@@ -192,8 +192,12 @@ class _AppShellState extends State<AppShell> {
       ),
     );
     if (shouldLogout == true && mounted) {
-      Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+      _logout();
     }
+  }
+
+  void _logout() {
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
   }
 
   void _openChat() => Navigator.of(context).push(
@@ -247,6 +251,7 @@ class _AppShellState extends State<AppShell> {
     ProfileScreen(
       user: _user,
       onLogout: _confirmLogout,
+      onAccountDeactivated: _logout,
       onOpenChat: _openChat,
       showChatBubble: _isChatBubbleVisible,
       onShowChatBubbleChanged: _setChatBubbleVisible,

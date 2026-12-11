@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../models/dashboard_model.dart';
 import '../../models/user_model.dart';
+import '../legal/legal_documents_screen.dart';
 import '../../services/api/api_service.dart';
 import '../../widgets/common/employee_avatar.dart';
 import 'change_password_screen.dart';
@@ -13,6 +14,7 @@ class ProfileScreen extends StatefulWidget {
     required this.user,
     required this.onLogout,
     this.onOpenChat,
+    this.onAccountDeactivated,
     this.showChatBubble = true,
     this.onShowChatBubbleChanged,
     this.apiService,
@@ -21,6 +23,7 @@ class ProfileScreen extends StatefulWidget {
   final UserModel user;
   final VoidCallback onLogout;
   final VoidCallback? onOpenChat;
+  final VoidCallback? onAccountDeactivated;
   final bool showChatBubble;
   final ValueChanged<bool>? onShowChatBubbleChanged;
   final ApiService? apiService;
@@ -41,6 +44,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isLoading = true;
   bool _isEditing = false;
   bool _isSaving = false;
+  bool _isUpdatingAccountStatus = false;
 
   @override
   void initState() {
@@ -145,6 +149,59 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _openLegalDocument(LegalDocumentType document) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LegalDocumentsScreen(document: document),
+      ),
+    );
+  }
+
+  Future<void> _deleteAccount() async {
+    if (_isUpdatingAccountStatus) return;
+    final shouldDeactivate = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete account?'),
+        content: const Text(
+          'This will deactivate your account and sign you out. '
+          'You can reactivate it the next time you sign in.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.rejected),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete account'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDeactivate != true || !mounted) return;
+
+    setState(() => _isUpdatingAccountStatus = true);
+    try {
+      await _apiService.updateEmployeeStatus(
+        user: widget.user,
+        isActive: false,
+      );
+      if (!mounted) return;
+      final onAccountDeactivated = widget.onAccountDeactivated;
+      if (onAccountDeactivated != null) {
+        onAccountDeactivated();
+      } else {
+        widget.onLogout();
+      }
+    } on ApiException catch (error) {
+      _showMessage(error.message);
+    } finally {
+      if (mounted) setState(() => _isUpdatingAccountStatus = false);
+    }
   }
 
   @override
@@ -384,6 +441,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Column(
             children: [
               ListTile(
+                leading: const Icon(
+                  Icons.privacy_tip_outlined,
+                  color: AppColors.primary,
+                ),
+                title: const Text('Privacy Policy'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    _openLegalDocument(LegalDocumentType.privacyPolicy),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(
+                  Icons.description_outlined,
+                  color: AppColors.primary,
+                ),
+                title: const Text('Terms & Conditions'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    _openLegalDocument(LegalDocumentType.termsAndConditions),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Card(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          child: Column(
+            children: [
+              ListTile(
                 leading: const CircleAvatar(
                   backgroundColor: AppColors.accentLight,
                   child: Icon(
@@ -432,7 +523,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => const ChangePasswordScreen(),
+                    builder: (_) => ChangePasswordScreen(
+                      user: widget.user,
+                      apiService: _apiService,
+                    ),
                   ),
                 ),
               ),
@@ -468,6 +562,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onTap: widget.onLogout,
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Card(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          child: ListTile(
+            key: const ValueKey('profile-delete-account-button'),
+            leading: CircleAvatar(
+              backgroundColor: AppColors.rejected.withValues(alpha: .1),
+              child: const Icon(
+                Icons.delete_outline,
+                color: AppColors.rejected,
+              ),
+            ),
+            title: const Text('Delete account'),
+            subtitle: const Text('Deactivate your account and sign out'),
+            trailing: _isUpdatingAccountStatus
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.chevron_right),
+            onTap: _isUpdatingAccountStatus ? null : _deleteAccount,
           ),
         ),
       ],

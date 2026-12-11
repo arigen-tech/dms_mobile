@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f8fc">
+  <meta name="description" content="Terms for authorized use of the ARIDOCS document management app.">
+  <title>Terms &amp; Conditions | ARIDOCS</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      color: #17283e;
+      background: #f5f8fc;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --ink: #17283e;
+      --muted: #62738a;
+      --blue: #17426f;
+      --blue-dark: #10365d;
+      --line: #e2e9f1;
+      --panel: #fff;
+      --mint: #e9f5f2;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 32px; }
+    body { margin: 0; min-width: 320px; background: #f5f8fc; }
+    a { color: inherit; }
+    .skip-link {
+      position: absolute; top: -60px; left: 16px; z-index: 5;
+      padding: 10px 14px; border-radius: 8px; background: #fff; color: var(--blue);
+    }
+    .skip-link:focus { top: 12px; }
+    .site-header {
+      position: relative; z-index: 1;
+      border-bottom: 1px solid rgba(226, 233, 241, .9);
+      background: rgba(255, 255, 255, .86);
+    }
+    .header-inner, .page-shell { width: min(1120px, calc(100% - 48px)); margin: 0 auto; }
+    .header-inner {
+      min-height: 76px; display: flex; align-items: center;
+      justify-content: space-between; gap: 24px;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 11px;
+      text-decoration: none; color: var(--ink);
+    }
+    .brand-mark {
+      width: 38px; height: 38px; display: grid; place-items: center;
+      border-radius: 12px; background: var(--blue); color: #fff;
+      font-size: 19px; font-weight: 750; letter-spacing: -.06em;
+      box-shadow: 0 5px 14px rgba(23, 66, 111, .16);
+    }
+    .brand-name { display: block; font-size: 15px; font-weight: 760; letter-spacing: .12em; }
+    .brand-caption { display: block; margin-top: 3px; color: #7a8a9e; font-size: 9px; font-weight: 700; letter-spacing: .14em; }
+    .page-shell { padding: 48px 0 72px; }
+    .breadcrumb { margin: 0 0 17px; color: #8391a3; font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+    .breadcrumb span { padding: 0 8px; color: #b0bdca; }
+    .hero {
+      position: relative; overflow: hidden; padding: 40px 44px 38px;
+      border: 1px solid #dfe8f1; border-radius: 22px;
+      background:
+        radial-gradient(ellipse at 92% 8%, rgba(147, 195, 220, .24), transparent 34%),
+        linear-gradient(120deg, #fff 0%, #f8fbff 60%, #f1f7fa 100%);
+      box-shadow: 0 10px 32px rgba(34, 64, 97, .045);
+    }
+    .hero::after {
+      content: ""; position: absolute; width: 210px; height: 210px;
+      right: -72px; bottom: -132px; border: 1px solid rgba(23, 66, 111, .09);
+      border-radius: 50%; box-shadow: 0 0 0 24px rgba(23, 66, 111, .025), 0 0 0 48px rgba(23, 66, 111, .02);
+      pointer-events: none;
+    }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px; margin-bottom: 19px;
+      color: #35716b; font-size: 11px; font-weight: 760; letter-spacing: .12em; text-transform: uppercase;
+    }
+    .eyebrow-dot { width: 7px; height: 7px; border-radius: 50%; background: #51a698; }
+    h1 { max-width: 760px; margin: 0; color: var(--ink); font-size: clamp(36px, 5vw, 54px); font-weight: 680; letter-spacing: -.045em; line-height: 1.08; }
+    .hero-copy { max-width: 700px; margin: 17px 0 0; color: #586d84; font-size: 16px; line-height: 1.75; }
+    .hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 18px; margin-top: 25px; color: #60738b; font-size: 12px; }
+    .meta-item { display: inline-flex; align-items: center; gap: 7px; }
+    .meta-item svg { width: 15px; height: 15px; color: #6b819a; }
+    .meta-divider { width: 1px; height: 15px; background: #dce5ee; }
+    .layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); align-items: start; gap: 24px; margin-top: 25px; }
+    .contents {
+      position: sticky; top: 22px; padding: 20px 16px 18px;
+      border: 1px solid var(--line); border-radius: 15px; background: var(--panel);
+      box-shadow: 0 5px 20px rgba(34, 64, 97, .035);
+    }
+    .contents-label { margin: 0 0 12px 9px; color: #8a99aa; font-size: 10px; font-weight: 750; letter-spacing: .13em; }
+    .contents ol { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+    .contents a {
+      display: block; padding: 8px 9px; border-radius: 7px;
+      color: #53677e; font-size: 12px; line-height: 1.45; text-decoration: none;
+      transition: background .16s ease, color .16s ease;
+    }
+    .contents a:hover, .contents a:focus-visible { background: #eef4fa; color: var(--blue); outline: none; }
+    .contents-note { margin: 18px 4px 0; padding: 13px 12px; border-radius: 10px; background: #f5f8fb; color: #63758a; font-size: 11px; line-height: 1.6; }
+    .contents-note strong { display: block; margin-bottom: 4px; color: #334d69; font-size: 11px; }
+    .legal-card {
+      overflow: hidden; padding: 8px 42px 28px;
+      border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
+      box-shadow: 0 5px 22px rgba(34, 64, 97, .035);
+    }
+    .legal-section { padding: 29px 0 26px; border-bottom: 1px solid #edf1f5; scroll-margin-top: 24px; }
+    .legal-section:last-child { border-bottom: 0; }
+    .section-number { display: block; margin-bottom: 9px; color: #8193a7; font-size: 10px; font-weight: 760; letter-spacing: .12em; }
+    h2 { margin: 0 0 12px; color: #1c344f; font-size: 19px; font-weight: 690; letter-spacing: -.018em; line-height: 1.35; }
+    p { margin: 0 0 11px; color: #52657a; font-size: 14px; line-height: 1.78; }
+    p:last-child { margin-bottom: 0; }
+    strong { color: #263d56; font-weight: 690; }
+    .site-footer { margin-top: 26px; padding: 19px 2px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 18px; color: #8290a1; font-size: 11px; line-height: 1.6; }
+    .site-footer a { color: #456b90; font-weight: 650; text-decoration: none; }
+    .site-footer a:hover { text-decoration: underline; }
+    @media (max-width: 800px) {
+      .page-shell { padding-top: 32px; }
+      .layout { grid-template-columns: 1fr; gap: 14px; }
+      .contents { position: static; padding: 15px 16px; }
+      .contents ol { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; }
+      .contents-note { margin-top: 12px; }
+    }
+    @media (max-width: 560px) {
+      .header-inner, .page-shell { width: min(100% - 28px, 1120px); }
+      .header-inner { min-height: 66px; gap: 8px; }
+      .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
+      .brand-caption { display: none; }
+      .page-shell { padding-top: 24px; }
+      .hero { padding: 27px 23px 25px; border-radius: 17px; }
+      .eyebrow { margin-bottom: 14px; }
+      .hero-copy { font-size: 14px; line-height: 1.7; }
+      .hero-meta { margin-top: 19px; }
+      .layout { margin-top: 15px; }
+      .contents { padding: 14px 12px; }
+      .contents ol { grid-template-columns: 1fr; }
+      .contents a { padding: 7px 8px; }
+      .legal-card { padding: 0 21px 12px; border-radius: 14px; }
+      .legal-section { padding: 24px 0 22px; }
+      h2 { font-size: 17px; }
+      p { font-size: 13px; line-height: 1.75; }
+      .site-footer { flex-direction: column; gap: 8px; }
+    }
+    @media print {
+      body { background: #fff; }
+      .site-header, .breadcrumb, .contents, .site-footer, .skip-link { display: none; }
+      .page-shell { width: 100%; padding: 0; }
+      .hero, .legal-card { border: 0; box-shadow: none; }
+      .hero { padding: 0 0 24px; }
+      .layout { display: block; margin: 0; }
+      .legal-card { padding: 0; }
+      .legal-section { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to terms</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="terms-and-conditions.html" aria-label="ARIDOCS legal documents">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span><span class="brand-name">ARIDOCS</span><span class="brand-caption">DOCUMENT MANAGEMENT</span></span>
+      </a>
+    </div>
+  </header>
+
+  <main class="page-shell" id="main">
+    <p class="breadcrumb">ARIDOCS <span>/</span> Trust &amp; policies <span>/</span> Terms</p>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="eyebrow"><span class="eyebrow-dot"></span> Terms of use</div>
+      <h1 id="page-title">Terms &amp; Conditions</h1>
+      <p class="hero-copy">The expectations and responsibilities that apply when you access ARIDOCS through your organization.</p>
+      <div class="hero-meta">
+        <span class="meta-item">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 2.8v3.4M13.5 2.8v3.4M3.5 8h13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          Last updated December 10, 2026
+        </span>
+        <span class="meta-divider" aria-hidden="true"></span>
+        <span class="meta-item">For authorized organization users</span>
+      </div>
+    </section>
+
+    <div class="layout">
+      <aside class="contents" aria-label="Terms navigation">
+        <p class="contents-label">ON THIS PAGE</p>
+        <nav>
+          <ol>
+            <li><a href="#acceptance">Acceptance &amp; access</a></li>
+            <li><a href="#account">Your account</a></li>
+            <li><a href="#documents">Documents &amp; acceptable use</a></li>
+            <li><a href="#availability">Availability &amp; changes</a></li>
+            <li><a href="#ownership">Intellectual property</a></li>
+            <li><a href="#services">Connected services</a></li>
+            <li><a href="#disclaimer">Disclaimer &amp; limits</a></li>
+            <li><a href="#termination">Suspension &amp; termination</a></li>
+            <li><a href="#governing">Governing rules &amp; contact</a></li>
+          </ol>
+        </nav>
+        <div class="contents-note"><strong>Access is organization-managed.</strong>Your account and permissions are provided by your organization. Contact its administrator for access or document requests.</div>
+      </aside>
+
+      <article class="legal-card">
+        <section class="legal-section" id="acceptance">
+          <span class="section-number">01 / ACCESS</span>
+          <h2>Acceptance and access</h2>
+          <p>These terms apply to your use of ARIDOCS, an organization-provided document and data-flow management app. By using the app, you agree to these terms and any applicable policies issued by the organization that gave you access. If you do not agree, do not use the app and contact your organization.</p>
+          <p>You may use ARIDOCS only with an account authorized by your organization and within the roles and permissions assigned to you.</p>
+        </section>
+
+        <section class="legal-section" id="account">
+          <span class="section-number">02 / ACCOUNT</span>
+          <h2>Your account and responsibilities</h2>
+          <p>Keep your sign-in credentials confidential, use a strong password, and notify your organization promptly if you suspect that your account or device has been compromised. You are responsible for activity performed using your account, subject to applicable law.</p>
+          <p>Keep account and profile information accurate. Do not bypass role restrictions, share credentials, interfere with the service, or use the app to violate law, another person’s rights, or your organization’s policies.</p>
+        </section>
+
+        <section class="legal-section" id="documents">
+          <span class="section-number">03 / ACCEPTABLE USE</span>
+          <h2>Documents and acceptable use</h2>
+          <p>You and your organization remain responsible for the documents and information submitted through ARIDOCS. You must have the rights and authorization needed to upload, view, share, or otherwise process that information.</p>
+          <p>Do not upload unlawful, malicious, or unauthorized content, or use the service to gain access to data outside your permissions. Follow your organization’s retention, confidentiality, and records-management requirements.</p>
+        </section>
+
+        <section class="legal-section" id="availability">
+          <span class="section-number">04 / SERVICE</span>
+          <h2>Service availability and changes</h2>
+          <p>Features depend on your organization’s account, network, and configured services. The app or connected services may be unavailable, changed, or discontinued for maintenance, security, operational, or legal reasons. We do not guarantee uninterrupted or error-free availability.</p>
+          <p>Your organization may change your permissions or disable your account. Contact its administrator for access issues, account closure, or requests concerning documents.</p>
+        </section>
+
+        <section class="legal-section" id="ownership">
+          <span class="section-number">05 / OWNERSHIP</span>
+          <h2>Intellectual property</h2>
+          <p>The app and its design are owned by or licensed to their respective rights holders. These terms grant you a limited, non-exclusive, non-transferable right to use the app for your organization’s authorized business purposes. No other rights are transferred.</p>
+        </section>
+
+        <section class="legal-section" id="services">
+          <span class="section-number">06 / CONNECTED SERVICES</span>
+          <h2>Third-party and organization services</h2>
+          <p>ARIDOCS connects to services configured by the publisher or your organization, including authentication, document, OCR, and chatbot services. Those services may be subject to separate terms and privacy practices. Your organization’s policies govern its use of business records and your work account.</p>
+        </section>
+
+        <section class="legal-section" id="disclaimer">
+          <span class="section-number">07 / DISCLAIMERS</span>
+          <h2>Disclaimer and limits</h2>
+          <p>To the extent permitted by law, ARIDOCS is provided “as is” and “as available,” without warranties that the service will be uninterrupted, secure, or error-free. Nothing in these terms excludes rights or remedies that cannot legally be excluded.</p>
+          <p>To the extent permitted by law, the app publisher is not liable for indirect or consequential loss arising from use of the app. These terms do not limit liability that cannot legally be limited.</p>
+        </section>
+
+        <section class="legal-section" id="termination">
+          <span class="section-number">08 / ENDING ACCESS</span>
+          <h2>Suspension, termination, and changes to these terms</h2>
+          <p>Access may be suspended or terminated by your organization or the publisher where necessary for security, misuse, legal compliance, or service operations. You may stop using the app at any time; contact your organization to close your account and address retained records.</p>
+          <p>These terms may be updated as the app changes. Continued use after updated terms are made available means you accept them to the extent permitted by law.</p>
+        </section>
+
+        <section class="legal-section" id="governing">
+          <span class="section-number">09 / CONTACT</span>
+          <h2>Governing rules and contact</h2>
+          <p>Any governing law or dispute process applicable to your use may be specified in your organization’s agreement or policies and is subject to mandatory local law. These terms do not select a jurisdiction.</p>
+          <p>For account, access, or document questions, contact your organization’s administrator. For app-related questions, use the developer contact information shown on the Google Play listing.</p>
+        </section>
+      </article>
+    </div>
+
+    <footer class="site-footer">
+      <span>© 2026 ARIDOCS · Please read these terms with your organization’s applicable policies.</span>
+      <a href="privacy-policy.html">Read Privacy Policy <span aria-hidden="true">→</span></a>
+    </footer>
+  </main>
+</body>
+</html>

@@ -10,6 +10,39 @@ HTTP, so credentials are not encrypted in transit; use an HTTPS endpoint before
 production. Flutter Web also requires the API server to allow the app origin
 through CORS.
 
+## Account activation
+
+The Profile screen's Delete account action deactivates the signed-in employee
+using `PUT /employee/updateStatus/{employeeId}` with the JSON boolean `false`,
+then signs out. Login can offer reactivation only when the successful
+`/auth/login` response includes an inactive status. The app recognizes
+`isActive`, `active`, `accountActive`, `activeStatus`, `employeeStatus`, or a
+`status` value such as `INACTIVE`. Confirm the actual response field with the
+API before release. After the user confirms activation, the app sends the same
+PUT endpoint with the JSON boolean `true` and continues sign-in.
+
+## Legal documents
+
+The public HTML documents are `web/privacy-policy.html` and
+`web/terms-and-conditions.html`. They are included in Flutter Web deployments
+at `/privacy-policy.html` and `/terms-and-conditions.html`. The same documents
+are available in the app before sign-in and from the Profile screen.
+
+Before publishing on Google Play, host the privacy policy at a publicly
+accessible HTTPS URL and enter that URL in the Play Console. Confirm the
+publisher and organization details and review the policy and terms for the
+actual production data practices. Do not release with the current HTTP API
+configuration.
+
+## Android release signing
+
+The Android release build reads signing values from the local, ignored
+`android/key.properties` file and the keystore referenced by that file. Keep
+both private and make a secure backup; never commit them. Build signed release
+artifacts with `flutter build appbundle --release` and
+`flutter build apk --release`. Outputs are written under
+`build/app/outputs/bundle/release/` and `build/app/outputs/flutter-apk/`.
+
 ## Post-login application
 
 After login, the app loads the employee's active role, branch, and department

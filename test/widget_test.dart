@@ -32,6 +32,7 @@ import 'package:aridocs/screens/documents/search/ocr_search_screen.dart';
 import 'package:aridocs/screens/documents/trash/trash_documents_screen.dart';
 import 'package:aridocs/screens/documents/upload_documents_screen.dart';
 import 'package:aridocs/screens/graph_details/graph_detail_screen.dart';
+import 'package:aridocs/screens/legal/legal_documents_screen.dart';
 import 'package:aridocs/screens/reports/archive_reports_screen.dart';
 import 'package:aridocs/screens/reports/download_reports_screen.dart';
 import 'package:aridocs/screens/reports/retry_reports_screen.dart';
@@ -40,8 +41,10 @@ import 'package:aridocs/screens/reports/upload_reports_screen.dart';
 import 'package:aridocs/screens/reports/reports_screen.dart';
 import 'package:aridocs/screens/reports/user_reports_screen.dart';
 import 'package:aridocs/screens/settings/profile_screen.dart';
+import 'package:aridocs/screens/settings/change_password_screen.dart';
 import 'package:aridocs/screens/users/users_management_screen.dart';
 import 'package:aridocs/services/api/api_service.dart';
+import 'package:aridocs/services/credential_store.dart';
 import 'package:aridocs/services/dashboard_service.dart';
 import 'package:aridocs/services/ocr_search_service.dart';
 import 'package:aridocs/widgets/charts/document_chart.dart';
@@ -54,6 +57,48 @@ import 'package:aridocs/widgets/dashboard/dashboard_content.dart';
 import 'package:aridocs/widgets/dashboard/dashboard_header.dart';
 import 'package:aridocs/widgets/dashboard/numbers_dashboard.dart';
 import 'package:aridocs/widgets/report_action_buttons.dart';
+
+class _MemoryCredentialStore implements CredentialStore {
+  _MemoryCredentialStore([this.credentials]);
+
+  SavedCredentials? credentials;
+
+  @override
+  Future<void> clear() async {
+    credentials = null;
+  }
+
+  @override
+  Future<SavedCredentials?> read() async => credentials;
+
+  @override
+  Future<void> save(SavedCredentials value) async {
+    credentials = value;
+  }
+}
+
+LoginScreen _testLoginScreen({ApiService? apiService}) => LoginScreen(
+  apiService: apiService,
+  credentialStore: _MemoryCredentialStore(),
+);
+
+Future<void> _submitLoginForm(WidgetTester tester) async {
+  final captchaFinder = find.byWidgetPredicate(
+    (widget) =>
+        widget is Text &&
+        RegExp(r'^[A-Z2-9]( [A-Z2-9]){5}$').hasMatch(widget.data ?? ''),
+  );
+  final captcha = tester.widget<Text>(captchaFinder).data!.replaceAll(' ', '');
+  final fields = find.byType(TextField);
+  await tester.enterText(fields.at(0), 'person@example.com');
+  await tester.enterText(fields.at(1), 'password');
+  await tester.enterText(fields.at(2), captcha);
+  await tester.ensureVisible(find.text('Login'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Login'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
 
 void main() {
   testWidgets('centered feedback is shown at the center of the phone', (
@@ -5824,6 +5869,78 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('change password reveals fields and confirms API success', (
+    WidgetTester tester,
+  ) async {
+    const user = UserModel(
+      email: 'person@example.com',
+      name: 'Test User',
+      role: UserRole.user,
+      id: 3,
+      token: 'access-token',
+      refreshToken: 'refresh-token',
+      languageCode: 'en',
+    );
+    Map<String, dynamic>? requestPayload;
+    final apiService = ApiService(
+      client: MockClient((request) async {
+        requestPayload = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'message': 'Password changed successfully',
+            'success': true,
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(apiService.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChangePasswordScreen(user: user, apiService: apiService),
+      ),
+    );
+    final currentPassword = find.byKey(
+      const ValueKey('change-password-current'),
+    );
+    final currentPasswordInput = find.descendant(
+      of: currentPassword,
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(currentPasswordInput).obscureText, isTrue);
+    await tester.tap(find.byTooltip('Show Current password'));
+    await tester.pump();
+    expect(tester.widget<TextField>(currentPasswordInput).obscureText, isFalse);
+
+    await tester.enterText(currentPassword, 'old-test-password');
+    await tester.enterText(
+      find.byKey(const ValueKey('change-password-new')),
+      'new-test-password',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('change-password-confirm')),
+      'new-test-password',
+    );
+    final submitButton = find.byKey(const ValueKey('change-password-submit'));
+    await tester.ensureVisible(submitButton);
+    await tester.tap(submitButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(requestPayload, {
+      'email': 'person@example.com',
+      'currentPassword': 'old-test-password',
+      'newPassword': 'new-test-password',
+    });
+    expect(find.text('Password updated'), findsOneWidget);
+    expect(
+      find.text('Your password has been changed successfully.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('profile edits save through the employee profile endpoint', (
     WidgetTester tester,
   ) async {
@@ -5916,6 +6033,99 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('profile deactivation confirms and signs out after API success', (
+    WidgetTester tester,
+  ) async {
+    const user = UserModel(
+      email: 'person@example.com',
+      name: 'Test User',
+      role: UserRole.user,
+      id: 71,
+      token: 'access-token',
+      refreshToken: 'refresh-token',
+      languageCode: 'en',
+    );
+    var statusRequestCount = 0;
+    var deactivated = false;
+    final apiService = ApiService(
+      client: MockClient((request) async {
+        if (request.url.path == '/Dms/employee/findById/71') {
+          return http.Response(
+            jsonEncode({
+              'id': 71,
+              'employeeId': 'E071',
+              'email': user.email,
+              'name': user.name,
+              'role': {'role': 'USER'},
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/Dms/employee/getImageSrc/71') {
+          return http.Response.bytes(
+            base64Decode(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l0sAAAAASUVORK5CYII=',
+            ),
+            200,
+            headers: {'content-type': 'image/png'},
+          );
+        }
+        expect(request.method, 'PUT');
+        expect(request.url.path, '/Dms/employee/updateStatus/71');
+        expect(request.body, 'false');
+        statusRequestCount++;
+        return http.Response('', 200);
+      }),
+    );
+    addTearDown(apiService.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfileScreen(
+            user: user,
+            apiService: apiService,
+            onLogout: () {},
+            onAccountDeactivated: () => deactivated = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final deleteButton = find.byKey(
+      const ValueKey('profile-delete-account-button'),
+    );
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    await tester.scrollUntilVisible(
+      deleteButton,
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(deleteButton);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'This will deactivate your account and sign you out. '
+        'You can reactivate it the next time you sign in.',
+      ),
+      findsOneWidget,
+    );
+    expect(statusRequestCount, 0);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Delete account'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(statusRequestCount, 1);
+    expect(deactivated, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('login requires credentials before contacting the API', (
     WidgetTester tester,
   ) async {
@@ -5924,12 +6134,316 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    await tester.pumpWidget(MaterialApp(home: _testLoginScreen()));
     await tester.ensureVisible(find.text('Login'));
     await tester.tap(find.text('Login'));
     await tester.pumpAndSettle();
     expect(find.text('Please enter email and password'), findsOneWidget);
     expect(find.text('Please sign in to your account'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'remembered credentials are restored and removed when unchecked',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(780, 1560);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final credentialStore = _MemoryCredentialStore(
+        const SavedCredentials(email: 'person@example.com', password: 'secret'),
+      );
+      await tester.pumpWidget(
+        MaterialApp(home: LoginScreen(credentialStore: credentialStore)),
+      );
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextField);
+      expect(
+        tester.widget<TextField>(fields.at(0)).controller!.text,
+        'person@example.com',
+      );
+      expect(tester.widget<TextField>(fields.at(1)).controller!.text, 'secret');
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('remember-login-checkbox')),
+            )
+            .value,
+        isTrue,
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('remember-login-checkbox')),
+      );
+      await tester.tap(find.byKey(const ValueKey('remember-login-checkbox')));
+      await tester.pumpAndSettle();
+
+      expect(credentialStore.credentials, isNull);
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('remember-login-checkbox')),
+            )
+            .value,
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'successful login saves credentials when remember me is enabled',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(780, 1560);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final credentialStore = _MemoryCredentialStore();
+      final apiService = ApiService(
+        client: MockClient((request) async {
+          if (request.url.path == '/Dms/auth/login') {
+            return http.Response(
+              jsonEncode({
+                'token': 'access-token',
+                'refreshToken': 'refresh-token',
+                'roles': 'USER',
+                'id': 71,
+                'name': 'Test User',
+                'isActive': true,
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/Dms/api/EmpRole/71/roles/active') {
+            return http.Response(
+              jsonEncode({
+                'employeeId': 71,
+                'email': 'person@example.com',
+                'employeeName': 'Test User',
+                'employeeRole': 'USER',
+                'currentRoleId': 4,
+                'roleNamesList': ['USER'],
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+      addTearDown(apiService.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginScreen(
+            apiService: apiService,
+            credentialStore: credentialStore,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('remember-login-checkbox')),
+      );
+      await tester.tap(find.byKey(const ValueKey('remember-login-checkbox')));
+      await tester.pumpAndSettle();
+      await _submitLoginForm(tester);
+      await tester.pumpAndSettle();
+
+      expect(credentialStore.credentials?.email, 'person@example.com');
+      expect(credentialStore.credentials?.password, 'password');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('inactive login response shows a helpful dialog', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(780, 1560);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var failureMessage = 'Your account is inactive. Contact the administrator.';
+    final apiService = ApiService(
+      client: MockClient(
+        (_) async =>
+            http.Response(jsonEncode({'message': failureMessage}), 401),
+      ),
+    );
+    addTearDown(apiService.close);
+
+    await tester.pumpWidget(
+      MaterialApp(home: _testLoginScreen(apiService: apiService)),
+    );
+    await _submitLoginForm(tester);
+
+    expect(find.text('Account inactive'), findsOneWidget);
+    expect(
+      find.text(
+        'Your account is currently deactivated. Please contact your '
+        'organization administrator or IT support to restore access.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('invalid credentials show a clear sign-in dialog', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(780, 1560);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final apiService = ApiService(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({'message': 'Invalid username or password'}),
+          401,
+        ),
+      ),
+    );
+    addTearDown(apiService.close);
+
+    await tester.pumpWidget(
+      MaterialApp(home: _testLoginScreen(apiService: apiService)),
+    );
+    await _submitLoginForm(tester);
+
+    expect(find.text('Sign-in unsuccessful'), findsOneWidget);
+    expect(
+      find.text(
+        'The email or password is incorrect. Check your details and try '
+        'again. Passwords are case-sensitive.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(SnackBar), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('inactive login prompts and reactivates before role selection', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(780, 1560);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var statusUpdated = false;
+    var activeRoleRequested = false;
+    final apiService = ApiService(
+      client: MockClient((request) async {
+        if (request.url.path == '/Dms/auth/login') {
+          return http.Response(
+            jsonEncode({
+              'token': 'access-token',
+              'refreshToken': 'refresh-token',
+              'roles': 'USER',
+              'id': 71,
+              'name': 'Test User',
+              'isActive': false,
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/Dms/employee/updateStatus/71') {
+          expect(request.method, 'PUT');
+          expect(request.body, 'true');
+          statusUpdated = true;
+          return http.Response('', 200);
+        }
+        expect(request.url.path, '/Dms/api/EmpRole/71/roles/active');
+        activeRoleRequested = true;
+        return http.Response(
+          jsonEncode({
+            'employeeId': 71,
+            'email': 'person@example.com',
+            'employeeName': 'Test User',
+            'employeeRole': 'USER',
+            'currentRoleId': 4,
+            'roleNamesList': ['USER', 'BRANCH ADMIN'],
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(apiService.close);
+
+    await tester.pumpWidget(
+      MaterialApp(home: _testLoginScreen(apiService: apiService)),
+    );
+    await _submitLoginForm(tester);
+
+    expect(find.text('Activate your account?'), findsOneWidget);
+    expect(statusUpdated, isFalse);
+    await tester.tap(find.text('Yes, activate'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(statusUpdated, isTrue);
+    expect(activeRoleRequested, isTrue);
+    expect(find.text('Choose your role'), findsOneWidget);
+    expect(find.text('Branch Admin'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('login skips role selection when only one role is available', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(780, 1560);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final apiService = ApiService(
+      client: MockClient((request) async {
+        if (request.url.path == '/Dms/auth/login') {
+          return http.Response(
+            jsonEncode({
+              'token': 'access-token',
+              'refreshToken': 'refresh-token',
+              'roles': 'USER',
+              'id': 71,
+              'name': 'Test User',
+              'isActive': true,
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/Dms/api/EmpRole/71/roles/active') {
+          return http.Response(
+            jsonEncode({
+              'employeeId': 71,
+              'email': 'person@example.com',
+              'employeeName': 'Test User',
+              'employeeRole': 'USER',
+              'currentRoleId': 4,
+              'roleNamesList': ['USER'],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    addTearDown(apiService.close);
+
+    await tester.pumpWidget(
+      MaterialApp(home: _testLoginScreen(apiService: apiService)),
+    );
+    await _submitLoginForm(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Choose your role'), findsNothing);
+    expect(find.byType(AppShell), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -5941,11 +6455,50 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    await tester.pumpWidget(MaterialApp(home: _testLoginScreen()));
 
     expect(find.text('Login'), findsOneWidget);
     expect(find.text('Solution for Generation Next'), findsOneWidget);
     expect(find.byIcon(Icons.login_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('login links open both legal documents', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MaterialApp(home: _testLoginScreen()));
+    await tester.ensureVisible(find.text('Privacy Policy'));
+    await tester.tap(find.text('Privacy Policy'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LegalDocumentsScreen), findsOneWidget);
+    expect(find.text('Last updated: December 10, 2026'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Security and network connections'),
+      400,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Security and network connections'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    Navigator.of(tester.element(find.text('Privacy Policy'))).pop();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Terms & Conditions'));
+    await tester.tap(find.text('Terms & Conditions'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LegalDocumentsScreen), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Documents and acceptable use'),
+      400,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Documents and acceptable use'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -5957,7 +6510,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+      await tester.pumpWidget(MaterialApp(home: _testLoginScreen()));
       expect(
         find.text('Document & Data Flow\nManagement System'),
         findsOneWidget,
@@ -5984,7 +6537,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    await tester.pumpWidget(MaterialApp(home: _testLoginScreen()));
     await tester.pumpAndSettle();
     final label = find.text('Please sign in to your account');
     final widthBefore = tester.getRect(label).width;
@@ -6006,7 +6559,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    await tester.pumpWidget(MaterialApp(home: _testLoginScreen()));
     final emailField = find.byType(TextField).first;
     await tester.tap(emailField);
     await tester.pump();

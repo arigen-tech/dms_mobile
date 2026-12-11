@@ -1689,6 +1689,68 @@ void main() {
     expect(user.name, 'DEEVAN SINGH');
   });
 
+  test('login retains an inactive account status', () async {
+    final service = ApiService(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'token': 'access-token',
+            'refreshToken': 'refresh-token',
+            'roles': 'USER',
+            'id': 71,
+            'isActive': false,
+          }),
+          200,
+        ),
+      ),
+    );
+    addTearDown(service.close);
+
+    final user = await service.login(
+      email: 'person@example.com',
+      password: 'password',
+    );
+
+    expect(user.isActive, isFalse);
+    expect(user.withRole(UserRole.user).isActive, isFalse);
+  });
+
+  test('employee status update sends the requested boolean', () async {
+    const user = UserModel(
+      email: 'person@example.com',
+      name: 'Test User',
+      role: UserRole.user,
+      id: 71,
+      token: 'access-token',
+      refreshToken: 'refresh-token',
+      languageCode: 'en',
+    );
+    final statuses = <String>[];
+    final service = ApiService(
+      client: MockClient((request) async {
+        expect(request.method, 'PUT');
+        expect(request.url.path, '/Dms/employee/updateStatus/71');
+        expect(request.headers['authorization'], 'Bearer access-token');
+        expect(request.headers['deviceId'], AppConstants.deviceId);
+        expect(request.url.queryParameters['deviceId'], AppConstants.deviceId);
+        statuses.add(request.body);
+        return http.Response(
+          jsonEncode({
+            'message': 'Employee status updated successfully.',
+            'success': true,
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(service.close);
+
+    await service.updateEmployeeStatus(user: user, isActive: false);
+    await service.updateEmployeeStatus(user: user, isActive: true);
+
+    expect(statuses, ['false', 'true']);
+  });
+
   test('login rejects an unsuccessful server response', () async {
     final service = ApiService(
       client: MockClient(
@@ -1703,11 +1765,13 @@ void main() {
     expect(
       () => service.login(email: 'person@example.com', password: 'wrong'),
       throwsA(
-        isA<ApiException>().having(
-          (error) => error.message,
-          'message',
-          'Invalid username or password',
-        ),
+        isA<ApiException>()
+            .having(
+              (error) => error.message,
+              'message',
+              'Invalid username or password',
+            )
+            .having((error) => error.statusCode, 'statusCode', 401),
       ),
     );
   });
@@ -2292,6 +2356,51 @@ void main() {
   });
 
   test(
+    'password change posts the signed-in email and password fields',
+    () async {
+      const user = UserModel(
+        email: 'person@example.com',
+        name: 'Test User',
+        role: UserRole.user,
+        id: 3,
+        token: 'access-token',
+        refreshToken: 'refresh-token',
+        languageCode: 'en',
+      );
+      final service = ApiService(
+        client: MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/Dms/api/change-password');
+          expect(
+            request.url.queryParameters['deviceId'],
+            AppConstants.deviceId,
+          );
+          expect(request.headers['authorization'], 'Bearer access-token');
+          expect(request.headers['deviceId'], AppConstants.deviceId);
+          expect(request.headers['content-type'], 'application/json');
+          expect(jsonDecode(request.body), {
+            'email': 'person@example.com',
+            'currentPassword': 'old-test-password',
+            'newPassword': 'new-test-password',
+          });
+          return http.Response(
+            'Password changed successfully',
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(service.close);
+
+      await service.changePassword(
+        user: user,
+        currentPassword: 'old-test-password',
+        newPassword: 'new-test-password',
+      );
+    },
+  );
+
+  test(
     'pending page APIs load departments, branch documents, notifications',
     () async {
       const user = UserModel(
@@ -2826,6 +2935,45 @@ void main() {
     expect(
       const DashboardService().graphsFor(UserRole.systemAdmin, counts),
       isEmpty,
+    );
+  });
+
+  test('password change does not accept an explicit API failure', () async {
+    const user = UserModel(
+      email: 'person@example.com',
+      name: 'Test User',
+      role: UserRole.user,
+      id: 3,
+      token: 'access-token',
+      refreshToken: 'refresh-token',
+      languageCode: 'en',
+    );
+    final service = ApiService(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'message': 'Current password is incorrect.',
+            'success': false,
+          }),
+          200,
+        ),
+      ),
+    );
+    addTearDown(service.close);
+
+    expect(
+      () => service.changePassword(
+        user: user,
+        currentPassword: 'wrong-test-password',
+        newPassword: 'new-test-password',
+      ),
+      throwsA(
+        isA<ApiException>().having(
+          (error) => error.message,
+          'message',
+          'Current password is incorrect.',
+        ),
+      ),
     );
   });
 

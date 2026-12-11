@@ -1,14 +1,20 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../models/user_model.dart';
 import '../../navigation/app_shell.dart';
+import '../legal/legal_documents_screen.dart';
 import '../../services/api/api_service.dart';
+import '../../services/credential_store.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.apiService, this.credentialStore});
+
+  final ApiService? apiService;
+  final CredentialStore? credentialStore;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -18,10 +24,15 @@ class _LoginScreenState extends State<LoginScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _captchaController = TextEditingController();
-  final _apiService = ApiService();
+  late final ApiService _apiService;
+  late final bool _ownsApiService;
+  late final CredentialStore _credentialStore;
 
   bool _obscurePassword = true;
   bool _isLoading = false;
+  bool _isRestoringCredentials = true;
+  bool _isCredentialStorageBusy = false;
+  bool _rememberCredentials = false;
   String _captchaCode = '';
   double? _mobileViewportWidth;
   double? _maxMobileViewportHeight;
@@ -32,7 +43,61 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    _ownsApiService = widget.apiService == null;
+    _apiService = widget.apiService ?? ApiService();
+    _credentialStore = widget.credentialStore ?? SecureCredentialStore();
     _generateCaptcha();
+    _restoreCredentials();
+  }
+
+  Future<void> _restoreCredentials() async {
+    try {
+      final credentials = await _credentialStore.read();
+      if (!mounted) return;
+      if (credentials != null) {
+        _usernameController.text = credentials.email;
+        _passwordController.text = credentials.password;
+      }
+      setState(() {
+        _rememberCredentials = credentials != null;
+        _isRestoringCredentials = false;
+      });
+    } on PlatformException {
+      if (!mounted) return;
+      setState(() => _isRestoringCredentials = false);
+      _showCredentialStorageWarning();
+    }
+  }
+
+  Future<void> _updateRememberCredentials(bool remember) async {
+    if (remember) {
+      setState(() => _rememberCredentials = true);
+      return;
+    }
+    setState(() {
+      _rememberCredentials = false;
+      _isCredentialStorageBusy = true;
+    });
+    try {
+      await _credentialStore.clear();
+    } on PlatformException {
+      if (!mounted) return;
+      setState(() => _rememberCredentials = true);
+      _showCredentialStorageWarning();
+    } finally {
+      if (mounted) setState(() => _isCredentialStorageBusy = false);
+    }
+  }
+
+  void _showCredentialStorageWarning() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Secure login storage is unavailable. You can still sign in, '
+          'but credentials cannot be remembered.',
+        ),
+      ),
+    );
   }
 
   void _generateCaptcha() {
@@ -47,7 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _usernameController.dispose();
     _passwordController.dispose();
     _captchaController.dispose();
-    _apiService.close();
+    if (_ownsApiService) _apiService.close();
     super.dispose();
   }
 
@@ -74,10 +139,29 @@ class _LoginScreenState extends State<LoginScreen> {
         email: email,
         password: password,
       );
+      String? credentialWarning;
+      try {
+        if (_rememberCredentials) {
+          await _credentialStore.save(
+            SavedCredentials(email: email, password: password),
+          );
+        } else {
+          await _credentialStore.clear();
+        }
+      } on PlatformException {
+        credentialWarning =
+            'Signed in, but login details could not be saved securely.';
+      }
       var user = authenticatedUser;
+      if (user.isActive == false) {
+        final activateAccount = await _confirmAccountActivation();
+        if (!mounted || activateAccount != true) return;
+        await _apiService.updateEmployeeStatus(user: user, isActive: true);
+        user = user.withRole(user.role, isActive: true);
+      }
       String? profileWarning;
       try {
-        user = await _apiService.getActiveRole(user: authenticatedUser);
+        user = await _apiService.getActiveRole(user: user);
       } on ApiException catch (error) {
         profileWarning = error.message;
       }
@@ -89,13 +173,17 @@ class _LoginScreenState extends State<LoginScreen> {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => AppShell(user: user)),
       );
-      if (profileWarning != null) {
+      if (profileWarning != null || credentialWarning != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           messenger.showSnackBar(
             SnackBar(
               content: Text(
-                'Signed in. Could not load the active role profile: '
-                '$profileWarning',
+                [
+                  ?credentialWarning,
+                  if (profileWarning != null)
+                    'Signed in. Could not load the active role profile: '
+                        '$profileWarning',
+                ].join(' '),
               ),
             ),
           );
@@ -103,19 +191,92 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } on ApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      await _showLoginError(error);
       _refreshCaptcha();
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<UserRole?> _chooseRole(UserModel user) {
+  Future<void> _showLoginError(ApiException error) {
+    final message = error.message.toLowerCase();
+    final isInactive =
+        message.contains('inactive') ||
+        message.contains('deactivated') ||
+        message.contains('disabled') ||
+        message.contains('not active');
+    final isCredentials =
+        !isInactive &&
+        (error.statusCode == 401 ||
+            message.contains('invalid username or password') ||
+            message.contains('invalid email or password') ||
+            message.contains('incorrect email or password') ||
+            message.contains('invalid credentials') ||
+            message.contains('wrong password'));
+    final title = isInactive
+        ? 'Account inactive'
+        : isCredentials
+        ? 'Sign-in unsuccessful'
+        : 'Unable to sign in';
+    final content = isInactive
+        ? 'Your account is currently deactivated. Please contact your '
+              'organization administrator or IT support to restore access.'
+        : isCredentials
+        ? 'The email or password is incorrect. Check your details and try '
+              'again. Passwords are case-sensitive.'
+        : error.message;
+
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(
+          isInactive
+              ? Icons.person_off_outlined
+              : isCredentials
+              ? Icons.lock_outline
+              : Icons.error_outline,
+          color: isInactive || isCredentials
+              ? AppColors.rejected
+              : AppColors.primary,
+        ),
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool?> _confirmAccountActivation() => showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Activate your account?'),
+      content: const Text(
+        'Your account exists, but it is currently deactivated. '
+        'Would you like to activate it and continue?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Not now'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Yes, activate'),
+        ),
+      ],
+    ),
+  );
+
+  Future<UserRole?> _chooseRole(UserModel user) async {
     final roles = user.availableRoles.isEmpty
         ? [user.role]
         : user.availableRoles;
+    if (roles.length == 1) return roles.single;
     var selectedRole = user.role;
 
     return showDialog<UserRole>(
@@ -508,6 +669,32 @@ class _LoginScreenState extends State<LoginScreen> {
             '© 2026 AGT. All rights reserved.',
             style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
           ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 4,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const LegalDocumentsScreen(
+                      document: LegalDocumentType.privacyPolicy,
+                    ),
+                  ),
+                ),
+                child: const Text('Privacy Policy'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const LegalDocumentsScreen(
+                      document: LegalDocumentType.termsAndConditions,
+                    ),
+                  ),
+                ),
+                child: const Text('Terms & Conditions'),
+              ),
+            ],
+          ),
           SizedBox(height: compact ? 4 : 12),
         ],
       ),
@@ -570,6 +757,7 @@ class _LoginScreenState extends State<LoginScreen> {
           SizedBox(height: compact ? 3 : 8),
           TextField(
             controller: _usernameController,
+            readOnly: _isRestoringCredentials,
             decoration: _inputDecoration(
               hint: 'Enter your email',
               icon: Icons.email_outlined,
@@ -583,6 +771,7 @@ class _LoginScreenState extends State<LoginScreen> {
           SizedBox(height: compact ? 3 : 8),
           TextField(
             controller: _passwordController,
+            readOnly: _isRestoringCredentials,
             obscureText: _obscurePassword,
             decoration: _inputDecoration(
               hint: 'Enter your password',
@@ -602,6 +791,23 @@ class _LoginScreenState extends State<LoginScreen> {
                   size: 20,
                 ),
               ),
+            ),
+          ),
+          Material(
+            color: Colors.transparent,
+            child: CheckboxListTile(
+              key: const ValueKey('remember-login-checkbox'),
+              value: _rememberCredentials,
+              onChanged: _isRestoringCredentials || _isCredentialStorageBusy
+                  ? null
+                  : (value) {
+                      if (value != null) _updateRememberCredentials(value);
+                    },
+              title: const Text('Remember me securely on this device'),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              visualDensity: VisualDensity.compact,
             ),
           ),
           SizedBox(height: compact ? 8 : 18),
@@ -698,7 +904,7 @@ class _LoginScreenState extends State<LoginScreen> {
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
-              onPressed: _isLoading ? null : _login,
+              onPressed: _isLoading || _isRestoringCredentials ? null : _login,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.accent,
                 foregroundColor: Colors.white,

@@ -1,4 +1,4 @@
-package com.example.aridocs
+package com.arigentech.aridocs
 
 import io.flutter.embedding.android.FlutterActivity
 
